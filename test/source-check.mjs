@@ -94,15 +94,16 @@ ok('普通行 onPick 插入调用 token', namePick && namePick.text === '/dsh-ma
 // 3b) 「隐藏的控件」源：每个被隐藏的控件一行 + 一行收起
 const rows = await toggleSrc.candidates(session, req('', false));
 ok('操作台列出 4 个控件 + 1 行收起', rows.length === 5);
-ok('最后一行是收起', rows[rows.length - 1].name === 'hide-all');
+ok('最后一行是收起', rows[rows.length - 1].name === '收起这些控件');
 ok('有图像工作台这一行', rows.some((r) => r.label === '图像工作台'));
+ok('name 与 label 一致（不产生尾缀别名）', rows.every((r) => r.name === r.label));
 
 const widgetRow = rows.find((r) => r.label === '图像工作台');
 const picked = toggleSrc.onPick({ candidate: widgetRow, session, position: 'inline', via: 'menu', action: 'pick', span: {} });
 ok('点控件行返回 handled（不改草稿）', picked === 'handled');
 ok('点控件行会先放出隐藏的控件', CURRENT_DOC.documentElement.hasAttribute('data-uit-reveal'));
 
-const hideRow = rows.find((r) => r.name === 'hide-all');
+const hideRow = rows.find((r) => r.name === '收起这些控件');
 toggleSrc.onPick({ candidate: hideRow, session, position: 'inline', via: 'menu', action: 'pick', span: {} });
 ok('点收起后恢复隐藏', !CURRENT_DOC.documentElement.hasAttribute('data-uit-reveal'));
 

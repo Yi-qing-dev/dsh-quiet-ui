@@ -360,6 +360,9 @@ window.__ModuleLoader__.load({
     // ---- @ 菜单里的两个分组：「技能」目录 + 「隐藏的控件」操作台 ----
     // 操作台每一行 = 一个被我们隐藏的控件。点它 = 先临时放出该控件，再触发它自己的 click，
     // 于是它原本的弹窗/侧边栏在原位出现——等价于用户亲手点了它，操作它的界面却一直没常驻。
+    // 操作台里"收起"那一行的名字；name 与 label 必须一致，否则菜单会把它当别名尾缀显示。
+    const HIDE_ROW = '收起这些控件'
+
     const WIDGETS = [
       { label: '技能按钮', description: 'dsh-skill-mcp-market 的 ⚡技能', selector: 'button[aria-label="技能"]' },
       { label: 'MCP 按钮', description: 'dsh-skill-mcp-market 的 ⇄MCP', selector: 'button[aria-label="MCP"]' },
@@ -383,9 +386,10 @@ window.__ModuleLoader__.load({
 
     /** 纯函数：一行被选中之后该干什么。导出给离线测试。 */
     function pickPlan(name) {
-      if (String(name) === 'hide-all') return { kind: 'hide' }
+      const key = String(name)
+      if (key === HIDE_ROW) return { kind: 'hide' }
       const w = WIDGETS.find(function (x) {
-        return 'widget:' + x.label === String(name)
+        return x.label === key
       })
       if (w === undefined) return { kind: 'none' }
       return { kind: 'widget', selector: w.selector, label: w.label }
@@ -426,9 +430,10 @@ window.__ModuleLoader__.load({
           candidates: function (session, req) {
             const q = String((req && req.query) || '').trim().toLowerCase()
             const rows = WIDGETS.map(function (w) {
-              return { name: 'widget:' + w.label, label: w.label, description: w.description }
+              // name 与 label 一致：菜单会把"不同名的 name"当成尾缀别名显示出来（widget:xxx），难看。
+              return { name: w.label, label: w.label, description: w.description }
             })
-            rows.push({ name: 'hide-all', label: '收起这些控件', description: '恢复隐藏，界面回到干净状态' })
+            rows.push({ name: HIDE_ROW, label: HIDE_ROW, description: '恢复隐藏，界面回到干净状态' })
             if (q === '') return Promise.resolve(rows)
             return Promise.resolve(rows.filter(function (r) {
               return (r.label + r.description + r.name).toLowerCase().indexOf(q) >= 0

@@ -218,8 +218,8 @@ ok('空唤出字符兜底为 #', revealOn(false, '#x', '') === true);
 // ---- 操作台：一行被选中后干什么 ----
 const pickPlan = plugin._test.pickPlan;
 ok('导出 pickPlan 供测试', typeof pickPlan === 'function');
-ok('收起行 -> hide', pickPlan('hide-all').kind === 'hide');
-const plan = pickPlan('widget:图像工作台');
+ok('收起行 -> hide', pickPlan('收起这些控件').kind === 'hide');
+const plan = pickPlan('图像工作台');
 ok('控件行 -> 带选择器的 widget 计划', plan.kind === 'widget' && plan.selector === '.dsh-image-quick-button');
 ok('未知行 -> none', pickPlan('widget:不存在').kind === 'none');
 ok('默认登记了 4 个被隐藏的控件', plugin._test.WIDGETS.length === 4);
