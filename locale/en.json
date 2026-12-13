@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "UI tweaks",
+    "description": "Quietens third-party widgets in the DSH web UI with global CSS rules you can edit, and lists your Agent Skills inside the native @ menu (one collapsed row, expand to browse)."
+  }
+}

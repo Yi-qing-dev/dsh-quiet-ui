@@ -1,0 +1,35 @@
+{
+  "name": "dsh-quiet-ui",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Hide noisy third-party widgets in the DSH web UI and list Agent Skills inside the native @ menu.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node test/check.mjs ./client.js && node test/source-check.mjs ./client.js"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.3 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}
