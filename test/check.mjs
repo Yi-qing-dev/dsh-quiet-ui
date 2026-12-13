@@ -204,5 +204,26 @@ fs.rmSync(cfgFile, { force: true });
 ok('cssOf 关掉总开关时为空', plugin._test.cssOf({ enabled: false, css: ['a{}'] }) === '');
 ok('cssOf 拼接多条规则', plugin._test.cssOf({ enabled: true, css: ['a{}', 'b{}'] }) === 'a{}\nb{}');
 
+// ---- 唤出判定（钉住 / 草稿前缀） ----
+const revealOn = plugin._test.revealOn;
+ok('导出 revealOn 供测试', typeof revealOn === 'function');
+ok('钉住时始终唤出', revealOn(true, '', '#') === true);
+ok('草稿以 # 开头时唤出', revealOn(false, '#技能', '#') === true);
+ok('前置空格也认', revealOn(false, '   #', '#') === true);
+ok('普通草稿不唤出', revealOn(false, '帮我总结', '#') === false);
+ok('换过唤出字符后旧字符不生效', revealOn(false, '#x', '!') === false);
+ok('换过唤出字符后新字符生效', revealOn(false, '!x', '!') === true);
+ok('空唤出字符兜底为 #', revealOn(false, '#x', '') === true);
+
+// ---- 操作台：一行被选中后干什么 ----
+const pickPlan = plugin._test.pickPlan;
+ok('导出 pickPlan 供测试', typeof pickPlan === 'function');
+ok('收起行 -> hide', pickPlan('hide-all').kind === 'hide');
+const plan = pickPlan('widget:图像工作台');
+ok('控件行 -> 带选择器的 widget 计划', plan.kind === 'widget' && plan.selector === '.dsh-image-quick-button');
+ok('未知行 -> none', pickPlan('widget:不存在').kind === 'none');
+ok('默认登记了 4 个被隐藏的控件', plugin._test.WIDGETS.length === 4);
+ok('每个控件都有 label/selector', plugin._test.WIDGETS.every((w) => w.label && w.selector && w.description));
+
 console.log('\n' + (fails.length === 0 ? 'ALL PASS (' + pass + ')' : 'FAILED ' + fails.length + '/' + (pass + fails.length)));
 process.exit(fails.length === 0 ? 0 : 1);

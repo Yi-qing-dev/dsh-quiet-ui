@@ -28,6 +28,8 @@ window.__ModuleLoader__.load({
       enabled: true,
       triggerChar: '#',
       css: DEFAULT_CSS.slice(),
+      // @ 菜单里「显出被隐藏的控件」的开关状态（本页有效，刷新复位）。
+      pinned: false,
     }
 
     const React = (function () {
@@ -163,13 +165,20 @@ window.__ModuleLoader__.load({
       return ''
     }
 
+    /** 纯函数：此刻是否该放出被隐藏的控件（钉住了，或草稿以唤出字符开头）。 */
+    function revealOn(pinned, draft, trigger) {
+      if (pinned === true) return true
+      const d = String(draft == null ? '' : draft).trimStart()
+      return d.startsWith(String(trigger == null || trigger === '' ? '#' : trigger))
+    }
+
     function syncReveal() {
       const root = document.documentElement
       if (!state.enabled) {
         if (root.hasAttribute(REVEAL_ATTR)) root.removeAttribute(REVEAL_ATTR)
         return
       }
-      const on = draftOf(document.activeElement).trimStart().startsWith(state.triggerChar)
+      const on = revealOn(state.pinned, draftOf(document.activeElement), state.triggerChar)
       if (on) {
         if (!root.hasAttribute(REVEAL_ATTR)) root.setAttribute(REVEAL_ATTR, '')
       } else if (root.hasAttribute(REVEAL_ATTR)) {
@@ -274,7 +283,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.wrap },
-        h('div', { style: S.hint }, '这里的改动写进本插件的配置层，插件升级后仍然保留；立刻生效，不必重启。'),
+        h('div', { style: S.hint }, '这里的改动写进本插件的配置层，插件升级后仍然保留；立刻生效，不必重启。临时放出被隐藏的控件有两条路：打 @ →「界面」→ 显出；或在输入框打唤出字符。'),
         h(
           'div',
           { style: S.row },
@@ -348,21 +357,57 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // ---- @ 菜单里的「技能」分组 ----
+    // ---- @ 菜单里的两个分组：「技能」目录 + 「隐藏的控件」操作台 ----
+    // 操作台每一行 = 一个被我们隐藏的控件。点它 = 先临时放出该控件，再触发它自己的 click，
+    // 于是它原本的弹窗/侧边栏在原位出现——等价于用户亲手点了它，操作它的界面却一直没常驻。
+    const WIDGETS = [
+      { label: '技能按钮', description: 'dsh-skill-mcp-market 的 ⚡技能', selector: 'button[aria-label="技能"]' },
+      { label: 'MCP 按钮', description: 'dsh-skill-mcp-market 的 ⇄MCP', selector: 'button[aria-label="MCP"]' },
+      { label: '图像模型胶囊', description: 'dsh-image-gen 的模型/供应商选择', selector: '.dsh-ig-pill-root button' },
+      { label: '图像工作台', description: 'dsh-image-gen 的侧边栏入口', selector: '.dsh-image-quick-button' },
+    ]
+
+    function clickWidget(selector) {
+      // 先钉住（让隐藏的控件真正显示出来，弹窗才能锚定到它原本的位置），再点它。
+      state.pinned = true
+      syncReveal()
+      const el = document.querySelector(selector)
+      if (el === null || el === undefined) return false
+      try {
+        el.click()
+        return true
+      } catch (e) {
+        return false
+      }
+    }
+
+    /** 纯函数：一行被选中之后该干什么。导出给离线测试。 */
+    function pickPlan(name) {
+      if (String(name) === 'hide-all') return { kind: 'hide' }
+      const w = WIDGETS.find(function (x) {
+        return 'widget:' + x.label === String(name)
+      })
+      if (w === undefined) return { kind: 'none' }
+      return { kind: 'widget', selector: w.selector, label: w.label }
+    }
+
     function registerSkillsSource(scope) {
       const service = typeof scope.get === 'function' ? scope.get('inputTriggers') : undefined
       if (!service || typeof service.registerSource !== 'function') return
+      if (typeof scope.effect !== 'function') return
+      // 每个源各自一个 effect：一个注册失败不会把另一个一起带走（上一次两者共用一个 effect，
+      // 一旦第二个抛错，第一个也会被一起回收，表现为分组闪一下就不见了）。
       scope.effect(function () {
         return service.registerSource({
           trigger: '@',
           name: '技能',
-          order: -1,
+          order: -2,
           candidates: function (session, req) {
             return loadSkills().then(function (list) {
               return buildCandidates(list, req && req.query, req && req.drilled)
             })
           },
-          // 收纳行是展开器：下钻把草稿变成 `@技能/`；其余行插入真正的调用 token。
+          // 收纳行是「展开器」：下钻把草稿变成 `@技能/`；其余行插入真正的调用 token。
           onPick: function (pick) {
             if (pick.candidate.drill === true) return { text: '@' + DRILL }
             return { text: '/' + pick.candidate.name + ' ' }
@@ -372,6 +417,35 @@ window.__ModuleLoader__.load({
           },
         })
       }, 'quiet-ui: @ skills source')
+
+      scope.effect(function () {
+        return service.registerSource({
+          trigger: '@',
+          name: '隐藏的控件',
+          order: -1,
+          candidates: function (session, req) {
+            const q = String((req && req.query) || '').trim().toLowerCase()
+            const rows = WIDGETS.map(function (w) {
+              return { name: 'widget:' + w.label, label: w.label, description: w.description }
+            })
+            rows.push({ name: 'hide-all', label: '收起这些控件', description: '恢复隐藏，界面回到干净状态' })
+            if (q === '') return Promise.resolve(rows)
+            return Promise.resolve(rows.filter(function (r) {
+              return (r.label + r.description + r.name).toLowerCase().indexOf(q) >= 0
+            }))
+          },
+          onPick: function (pick) {
+            const plan = pickPlan(pick.candidate.name)
+            if (plan.kind === 'hide') {
+              state.pinned = false
+              syncReveal()
+              return 'handled'
+            }
+            if (plan.kind === 'widget') clickWidget(plan.selector)
+            return 'handled'
+          },
+        })
+      }, 'quiet-ui: @ hidden-widgets source')
     }
 
     return {
@@ -400,7 +474,7 @@ window.__ModuleLoader__.load({
         }
       },
       // 离线测试用的纯函数出口（运行时不使用）。
-      _test: { matchSkills: matchSkills, buildCandidates: buildCandidates, cssOf: cssOf, DRILL: DRILL, DEFAULT_CSS: DEFAULT_CSS },
+      _test: { matchSkills: matchSkills, buildCandidates: buildCandidates, cssOf: cssOf, revealOn: revealOn, pickPlan: pickPlan, WIDGETS: WIDGETS, DRILL: DRILL, DEFAULT_CSS: DEFAULT_CSS },
     }
   },
 })

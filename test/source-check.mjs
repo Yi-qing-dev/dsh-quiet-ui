@@ -13,6 +13,8 @@ function ok(name, cond, extra) {
   else { fails.push(name); console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); }
 }
 
+let CURRENT_DOC = null;
+
 function makeDoc() {
   const attrs = new Map();
   const root = {
@@ -20,7 +22,7 @@ function makeDoc() {
     setAttribute: (k, v) => attrs.set(k, v),
     removeAttribute: (k) => attrs.delete(k),
   };
-  return {
+  const doc = {
     documentElement: root,
     head: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, getAttribute: () => null, remove() {}, textContent: '' }),
@@ -29,6 +31,8 @@ function makeDoc() {
     removeEventListener() {},
     activeElement: null,
   };
+  CURRENT_DOC = doc;
+  return doc;
 }
 
 function freshModule() {
@@ -50,12 +54,14 @@ const fakeScope = { get: (n) => (n === 'inputTriggers' ? fakeService : undefined
 mod.apply({ effect: (fn) => fn(), inject: (deps, cb) => { appliedDeps.push(deps.join()); cb(fakeScope); } });
 
 ok('通过 ctx.inject 申请了 inputTriggers', appliedDeps[0] === 'inputTriggers');
-ok('注册了恰好一个源', registered.length === 1);
-const src = registered[0] || {};
-ok('触发器是 @', src.trigger === '@');
-ok('分组名是「技能」', src.name === '技能');
-ok('分组排在最前（order<0）', typeof src.order === 'number' && src.order < 0);
-ok('实现了 candidates/onPick/warm', typeof src.candidates === 'function' && typeof src.onPick === 'function' && typeof src.warm === 'function');
+ok('注册了两个 @ 源（技能 + 界面）', registered.length === 2);
+const src = registered.find((s) => s.name === '技能') || {};
+const toggleSrc = registered.find((s) => s.name === '隐藏的控件') || {};
+ok('两个源都挂在 @ 上', registered.every((s) => s.trigger === '@'));
+ok('技能源排在最前（order<0）', typeof src.order === 'number' && src.order < 0);
+ok('操作台源也排在文件源之前', typeof toggleSrc.order === 'number' && toggleSrc.order < 0);
+ok('技能源实现了 candidates/onPick/warm', typeof src.candidates === 'function' && typeof src.onPick === 'function' && typeof src.warm === 'function');
+ok('操作台源实现了 candidates/onPick', typeof toggleSrc.candidates === 'function' && typeof toggleSrc.onPick === 'function');
 
 // 2) candidates：收纳 → 下钻 → 过滤（fetch 打桩）
 globalThis.fetch = () => Promise.resolve({
@@ -85,6 +91,25 @@ ok('收纳行 onPick 返回下钻文本 @技能/', drillPick && drillPick.text =
 const namePick = src.onPick({ candidate: one[0], session, position: 'inline', via: 'menu', action: 'pick', span: {} });
 ok('普通行 onPick 插入调用 token', namePick && namePick.text === '/dsh-maintenance ');
 
+// 3b) 「隐藏的控件」源：每个被隐藏的控件一行 + 一行收起
+const rows = await toggleSrc.candidates(session, req('', false));
+ok('操作台列出 4 个控件 + 1 行收起', rows.length === 5);
+ok('最后一行是收起', rows[rows.length - 1].name === 'hide-all');
+ok('有图像工作台这一行', rows.some((r) => r.label === '图像工作台'));
+
+const widgetRow = rows.find((r) => r.label === '图像工作台');
+const picked = toggleSrc.onPick({ candidate: widgetRow, session, position: 'inline', via: 'menu', action: 'pick', span: {} });
+ok('点控件行返回 handled（不改草稿）', picked === 'handled');
+ok('点控件行会先放出隐藏的控件', CURRENT_DOC.documentElement.hasAttribute('data-uit-reveal'));
+
+const hideRow = rows.find((r) => r.name === 'hide-all');
+toggleSrc.onPick({ candidate: hideRow, session, position: 'inline', via: 'menu', action: 'pick', span: {} });
+ok('点收起后恢复隐藏', !CURRENT_DOC.documentElement.hasAttribute('data-uit-reveal'));
+
+const filtered = await toggleSrc.candidates(session, req('工作台', false));
+ok('按名字过滤操作台', filtered.length === 1 && filtered[0].label === '图像工作台');
+ok('查询无匹配时不给行', (await toggleSrc.candidates(session, req('zzz', false))).length === 0);
+
 // 4) 接口失败但已有缓存：沿用旧列表（不闪空），不抛错
 globalThis.fetch = () => Promise.reject(new Error('network down'));
 const stale = await src.candidates(session, req('dsh', false));
@@ -98,7 +123,8 @@ fresh.apply({
   inject: (deps, cb) => cb({ get: () => ({ registerSource: (s) => { freshRegs.push(s); return () => {}; } }), effect: (fn) => fn() }),
 });
 globalThis.fetch = () => Promise.reject(new Error('network down'));
-const cold = await freshRegs[0].candidates(session, req('', false));
+const coldSrc = freshRegs.find((s) => s.name === '技能');
+const cold = await coldSrc.candidates(session, req('', false));
 ok('无缓存且接口失败时返回空数组', Array.isArray(cold) && cold.length === 0);
 
 // 5) 服务缺失 / 老宿主：都不该抛
