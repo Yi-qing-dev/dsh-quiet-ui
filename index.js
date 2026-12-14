@@ -1,22 +1,19 @@
 /**
- * Host half of @local/dsh-ui-tweaks.
+ * Host half of dsh-quiet-ui.
  *
- * Three jobs:
- *   1. Serve a read-only catalog of the local Agent Skills, so the composer's native
- *      `@` menu can list them:  GET /quiet-ui/skills
- *   2. Own the plugin's configuration (total switch, reveal char, CSS rules):
- *        GET  /quiet-ui/config   -> { ok, config, defaults }
- *        POST /quiet-ui/config   -> validated merge, persisted to <home>/.dsh/ui-tweaks.json
- *   3. Never depend on profile-installed packages: a `link:` plugin cannot resolve the
- *      profile's node_modules, so `@deepseek-ai/schemastery` (the usual Config route) is
- *      out. Configuration lives in a plain JSON file owned by the user instead, which
- *      survives every plugin upgrade and applies without a restart.
+ * Owns the plugin's configuration and the route its settings page writes through:
+ *   GET  /quiet-ui/config   -> { ok, config, defaults }
+ *   POST /quiet-ui/config   -> validated merge, persisted to <home>/.dsh/ui-tweaks.json
  *
- * Skill-catalog failure policy: a missing directory or a broken SKILL.md yields an empty
- * or short list, never a 500 — the menu group then has nothing to show and the trigger
- * pipeline drops it silently.
+ * Configuration lives in a user file rather than the profile's Config field: a `link:`
+ * plugin cannot resolve the profile's node_modules, so `@deepseek-ai/schemastery` (the
+ * usual Config route) is unavailable, and a user file also survives reinstalls.
+ *
+ * The package ships NO default rules on purpose: which widgets to hide depends on which
+ * plugins the user actually installed, so a baked-in default would be noise for everyone
+ * else. The settings page is where a user adds their own.
  */
-import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -24,8 +21,6 @@ import { join } from 'node:path'
 export const inject = ['webServer']
 
 const ROUTE_PREFIX = '/quiet-ui'
-const MAX_DOC_BYTES = 16384
-const MAX_SKILLS = 400
 const MAX_BODY_BYTES = 65536
 
 /** Where the user's tweaks live; outside the package so reinstalls cannot wipe it. */
@@ -33,66 +28,10 @@ export function configPath() {
   return join(homedir(), '.dsh', 'ui-tweaks.json')
 }
 
-/** Default CSS rules: hide the noisy third-party widgets this plugin ships for. */
-export const DEFAULT_CSS = [
-  '.st-strip{display:none!important}',
-  ':root:not([data-uit-reveal]) button[aria-label="技能"],:root:not([data-uit-reveal]) button[aria-label="MCP"]{display:none!important}',
-  ':root:not([data-uit-reveal]) .dsh-ig-pill-root,:root:not([data-uit-reveal]) .dsh-image-quick-button{display:none!important}',
-]
-
-/** Defaults as a plain object (the Client shows a "restore" action against these). */
+/** Defaults as a plain object. Empty rules: hide nothing until the user says what to hide. */
 export const DEFAULTS = {
   enabled: true,
-  triggerChar: '#',
-  css: DEFAULT_CSS.slice(),
-}
-
-/** Parse `name` and `description` out of a SKILL.md frontmatter block. Exported for tests. */
-export function parseSkillDoc(text) {
-  const src = String(text ?? '')
-  if (!src.startsWith('---')) return null
-  const end = src.indexOf('\n---', 3)
-  if (end < 0) return null
-  const block = src.slice(3, end)
-  const fields = {}
-  for (const rawLine of block.split(/\r?\n/)) {
-    const line = rawLine.trimEnd()
-    const m = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(line)
-    if (!m) continue
-    let value = m[2].trim()
-    if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value[value.length - 1] === value[0]) {
-      value = value.slice(1, -1)
-    }
-    if (value !== '') fields[m[1]] = value
-  }
-  if (fields.name === undefined) return null
-  return { name: fields.name, description: fields.description ?? '' }
-}
-
-/** Read the local skill catalog. Exported for tests. */
-export async function listSkills(rootDir = join(homedir(), '.dsh', 'skills')) {
-  let entries
-  try {
-    entries = await readdir(rootDir, { withFileTypes: true })
-  } catch {
-    return []
-  }
-  const out = []
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-    let text
-    try {
-      text = await readFile(join(rootDir, entry.name, 'SKILL.md'), 'utf8')
-    } catch {
-      continue
-    }
-    const parsed = parseSkillDoc(text.slice(0, MAX_DOC_BYTES))
-    if (parsed === null) continue
-    out.push({ name: parsed.name, description: parsed.description, dir: entry.name })
-    if (out.length >= MAX_SKILLS) break
-  }
-  out.sort((a, b) => a.name.localeCompare(b.name))
-  return out
+  css: [],
 }
 
 /**
@@ -103,15 +42,10 @@ export async function listSkills(rootDir = join(homedir(), '.dsh', 'skills')) {
 export function normalizeConfig(patch, base = DEFAULTS) {
   const next = {
     enabled: typeof base?.enabled === 'boolean' ? base.enabled : DEFAULTS.enabled,
-    triggerChar: typeof base?.triggerChar === 'string' && base.triggerChar !== '' ? base.triggerChar : DEFAULTS.triggerChar,
-    css: Array.isArray(base?.css) ? base.css.filter((x) => typeof x === 'string') : DEFAULTS.css.slice(),
+    css: Array.isArray(base?.css) ? base.css.filter((x) => typeof x === 'string') : [],
   }
   if (patch === null || typeof patch !== 'object') return next
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled
-  if (typeof patch.triggerChar === 'string') {
-    const ch = Array.from(patch.triggerChar.trim())[0]
-    if (ch !== undefined) next.triggerChar = ch
-  }
   if (Array.isArray(patch.css)) {
     next.css = patch.css
       .filter((x) => typeof x === 'string')
@@ -164,7 +98,7 @@ function readBody(req) {
   })
 }
 
-/** Host plugin body: mount the catalog and configuration routes. */
+/** Host plugin body: mount the configuration route. */
 export function apply(ctx) {
   ctx.effect(
     () => {
@@ -176,49 +110,33 @@ export function apply(ctx) {
           sendJson(res, 400, { ok: false, error: 'bad url' })
           return
         }
-        const pathname = url.pathname
-        const method = req.method ?? 'GET'
-
-        try {
-          if (pathname === `${ROUTE_PREFIX}/skills`) {
-            if (method !== 'GET' && method !== 'HEAD') {
-              sendJson(res, 405, { ok: false, error: 'GET only' })
-              return
-            }
-            sendJson(res, 200, { ok: true, skills: await listSkills() })
-            return
-          }
-
-          if (pathname === `${ROUTE_PREFIX}/config`) {
-            if (method === 'GET' || method === 'HEAD') {
-              sendJson(res, 200, { ok: true, config: await readConfig(), defaults: DEFAULTS })
-              return
-            }
-            if (method !== 'POST') {
-              sendJson(res, 405, { ok: false, error: 'GET or POST only' })
-              return
-            }
-            let patch
-            try {
-              patch = JSON.parse(await readBody(req))
-            } catch {
-              sendJson(res, 400, { ok: false, error: 'invalid JSON body' })
-              return
-            }
-            const merged = normalizeConfig(patch, await readConfig())
-            await writeConfig(merged)
-            sendJson(res, 200, { ok: true, config: merged, defaults: DEFAULTS })
-            return
-          }
-
+        if (url.pathname !== `${ROUTE_PREFIX}/config`) {
           sendJson(res, 404, { ok: false, error: 'unknown quiet-ui endpoint' })
-        } catch (error) {
-          if (pathname === `${ROUTE_PREFIX}/skills`) {
-            sendJson(res, 200, { ok: true, skills: [] })
-          } else {
-            sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+          return
+        }
+        const method = req.method ?? 'GET'
+        try {
+          if (method === 'GET' || method === 'HEAD') {
+            sendJson(res, 200, { ok: true, config: await readConfig(), defaults: DEFAULTS })
+            return
           }
-          ctx.logger?.warn?.(`quiet-ui: ${pathname} failed: ${String(error?.message ?? error)}`)
+          if (method !== 'POST') {
+            sendJson(res, 405, { ok: false, error: 'GET or POST only' })
+            return
+          }
+          let patch
+          try {
+            patch = JSON.parse(await readBody(req))
+          } catch {
+            sendJson(res, 400, { ok: false, error: 'invalid JSON body' })
+            return
+          }
+          const merged = normalizeConfig(patch, await readConfig())
+          await writeConfig(merged)
+          sendJson(res, 200, { ok: true, config: merged, defaults: DEFAULTS })
+        } catch (error) {
+          sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+          ctx.logger?.warn?.(`quiet-ui: config failed: ${String(error?.message ?? error)}`)
         }
       }
       return ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
