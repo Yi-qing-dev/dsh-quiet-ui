@@ -1,8 +1,26 @@
 {
   "name": "dsh-quiet-ui",
   "version": "0.1.0",
+  "description": "DSH plugin: hide noisy third-party widgets around the composer, and release, auto-click and outline them from the native @ menu.",
+  "keywords": [
+    "dsh",
+    "deepseek",
+    "harness",
+    "dsh-plugin",
+    "ui",
+    "css"
+  ],
+  "author": "Yi-qing",
+  "license": "MIT",
   "type": "module",
-  "description": "Hide noisy third-party widgets in the DSH web UI and list Agent Skills inside the native @ menu.",
+  "homepage": "https://github.com/Yi-qing-dev/dsh-quiet-ui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yi-qing-dev/dsh-quiet-ui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Yi-qing-dev/dsh-quiet-ui/issues"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -14,13 +32,16 @@
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
-    "icon.svg"
+    "icon.svg",
+    "LICENSE"
   ],
   "scripts": {
-    "test": "node test/check.mjs ./client.js && node test/source-check.mjs ./client.js"
+    "test": "node test/check.mjs ./client.js && node test/source-check.mjs ./client.js",
+    "pack:check": "npm pack --dry-run"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.3 <0.3.0"
+    "dsh": ">=0.2.2-rc.3 <0.3.0",
+    "node": ">=20"
   },
   "dsh": {
     "bundle": {
