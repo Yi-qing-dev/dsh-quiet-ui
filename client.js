@@ -86,6 +86,17 @@ window.__ModuleLoader__.load({
     })()
     const h = React ? React.createElement : null
 
+    /** 用宿主 locale 决定文案；读不到就保留探测结果。 */
+    function applyLang(locale) {
+      try {
+        const active = String((locale && typeof locale.getLocale === 'function' ? locale.getLocale().active : '') || '').toLowerCase()
+        if (active.indexOf('zh') === 0) T = STRINGS.zh
+        else if (active.indexOf('en') === 0) T = STRINGS.en
+      } catch (e) {
+        /* 保持探测结果 */
+      }
+    }
+
     // ---------- stylesheet from entries ----------
     /** Pure: entry list -> stylesheet text. */
     function cssOf(cfg) {
@@ -511,6 +522,8 @@ window.__ModuleLoader__.load({
 
     // ---------- @ source ----------
     function registerHiddenSource(scope) {
+      // locale 就绪后再定文案，并在这里注册设置页（标题也要跟着语言走）。
+      if (typeof scope.get === 'function') applyLang(scope.get('locale'))
       const service = typeof scope.get === 'function' ? scope.get('inputTriggers') : undefined
       if (!service || typeof service.registerSource !== 'function') return
       if (typeof scope.effect !== 'function') return
@@ -558,15 +571,6 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply(ctx) {
-        // 宿主 locale 才是权威：这个应用的 html[lang] 经常是空的，只靠它会把中文界面判成英文。
-        try {
-          const locale = typeof ctx.get === 'function' ? ctx.get('locale') : undefined
-          const active = String((locale && typeof locale.getLocale === 'function' ? locale.getLocale().active : '') || '').toLowerCase()
-          if (active.indexOf('zh') === 0) T = STRINGS.zh
-          else if (active.indexOf('en') === 0) T = STRINGS.en
-        } catch (e) {
-          /* 保持探测结果 */
-        }
         const install = function () {
           writeStyle(cssOf(state))
           writeMarker()
@@ -582,12 +586,17 @@ window.__ModuleLoader__.load({
         }
         if (typeof ctx.effect === 'function') ctx.effect(install, 'quiet-ui: styles')
         else install()
-        if (typeof ctx.inject === 'function') ctx.inject(['inputTriggers'], registerHiddenSource)
-        if (React !== null && ctx.slots && typeof ctx.slots.inject === 'function') {
-          ctx.slots.inject('settings.section', function () {
-            return ctx.slots.register({ name: 'settings.section', id: 'quiet-ui', order: 440, label: T.title }, Settings)
-          })
+        // locale 与 inputTriggers 都就绪后再注册：分组名和设置页标题都要用最终语言。
+        const wire = function (scope) {
+          registerHiddenSource(scope)
+          if (React !== null && ctx.slots && typeof ctx.slots.inject === 'function') {
+            ctx.slots.inject('settings.section', function () {
+              return ctx.slots.register({ name: 'settings.section', id: 'quiet-ui', order: 440, label: T.title }, Settings)
+            })
+          }
         }
+        if (typeof ctx.inject === 'function') ctx.inject(['inputTriggers', 'locale'], wire)
+        else wire(ctx)
       },
       // Offline test surface (unused at runtime).
       _test: { cssOf, buildRows, locatorOf, HIDE_ROW },
