@@ -124,10 +124,19 @@ window.__ModuleLoader__.load({
       el.textContent = css
     }
 
-    // 高亮标记样式（独立表，不混进用户的规则）
+    // 高亮标记样式（独立表，不混进用户的规则）。颜色跟 DSH 主题走，半透明 + 柔和外圈。
+    const BRAND = 'var(--dsw-alias-brand-primary,#4D6BFE)'
     const MARKER_CSS = [
-      '@keyframes uit-target-pulse{0%,100%{outline-color:var(--dsw-alias-brand-primary,#2563eb)}50%{outline-color:transparent}}',
-      '.' + TARGET_CLASS + '{outline:2px solid var(--dsw-alias-brand-primary,#2563eb)!important;outline-offset:2px;border-radius:6px;animation:uit-target-pulse 1s ease-in-out 3}',
+      '@keyframes uit-target-pulse{' +
+        '0%,100%{outline-color:color-mix(in srgb,' + BRAND + ' 62%, transparent);box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 14%, transparent)}' +
+        '50%{outline-color:color-mix(in srgb,' + BRAND + ' 26%, transparent);box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 5%, transparent)}' +
+      '}',
+      '.' + TARGET_CLASS + '{' +
+        'outline:2px solid color-mix(in srgb,' + BRAND + ' 62%, transparent)!important;' +
+        'outline-offset:2px;border-radius:8px;' +
+        'box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 14%, transparent)!important;' +
+        'animation:uit-target-pulse 1.15s ease-in-out 3' +
+      '}',
     ].join('\n')
 
     function writeMarker() {
