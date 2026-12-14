@@ -95,11 +95,11 @@ ok('关掉总开关 -> 空样式', plugin._test.cssOf({ enabled: false, css: ['a
 ok('多条规则按行拼接', plugin._test.cssOf({ enabled: true, css: ['a{}', 'b{}'] }) === 'a{}\nb{}');
 ok('没有规则 -> 空样式', plugin._test.cssOf({ enabled: true, css: [] }) === '');
 
-// 操作台行：只给页面上真实存在的控件
+// 操作台行：只给页面上真实存在的控件，末尾附一行"收起"
 const all = plugin._test.widgetRows(() => true);
-ok('全存在时给出 4 行', all.length === 4);
+ok('全存在时给出 4 控件 + 1 收起', all.length === 5 && all[4].label === '收起这些控件');
 ok('行的 name 与 label 一致（不产生尾缀别名）', all.every((r) => r.name === r.label));
-ok('按存在性过滤', plugin._test.widgetRows((sel) => sel === '.dsh-image-quick-button').length === 1);
+ok('按存在性过滤（含收起行）', plugin._test.widgetRows((sel) => sel === '.dsh-image-quick-button').length === 2);
 ok('全不存在时不给行', plugin._test.widgetRows(() => false).length === 0);
 ok('谓词抛异常时当作不存在', plugin._test.widgetRows(() => { throw new Error('x'); }).length === 0);
 

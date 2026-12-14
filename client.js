@@ -1,15 +1,18 @@
 window.__ModuleLoader__.load({
   id: 'dsh-quiet-ui',
   factory(require) {
-    // 一句话：把第三方插件常驻在输入框上下的 UI 藏起来；要用时打 @ 挑一项，它临时出现，你点完就收。
+    // 一句话：把第三方插件常驻在输入框上下的 UI 藏起来；要用时打 @ 挑一项，全部放出并替你点一下，用完收起。
     //
-    // 只有一套逻辑：@ →「隐藏的控件」→ 一行一个被藏起来的控件 → 点行 = 临时放出它。
-    // 不放 `#` 暗号，不区分"钉住/收起"，也不替用户点按钮——放出来后你自己点，点别处自动收。
+    // 只有一套逻辑：@ →「隐藏的控件」→ 一行一个被藏起来的控件 → 点行 = 全部放出 + 自动点它一次 + 高亮标记。
+    // 不因为点别处就收起（误点一次不至于全没），只有「收起这些控件」或 60 秒超时会收。
     //
     // ponytail: 天花板 —— 规则按 DOM 特征（class / aria-label）选中目标，对方改了标记会静默
-    // 失效（东西又冒出来）；放出的控件若开着弹窗，收起时机靠"点外部"判断，可能提前收起。
+    // 失效（东西又冒出来）；自动点击依赖对方按钮当前的 onClick，对方改交互就失效。
     const API = '/quiet-ui'
     const REVEAL_ATTR = 'data-uit-reveal'
+    const TARGET_CLASS = 'uit-target'
+    const HIDE_ROW = '收起这些控件'
+    const RELEASE_MS = 60000
 
     // 已知的、会被本插件藏起来的控件。放出来的方式统一：临时显示 → 用户自己点。
     const WIDGETS = [
@@ -36,6 +39,22 @@ window.__ModuleLoader__.load({
       if (!cfg || cfg.enabled === false) return ''
       const rules = Array.isArray(cfg.css) ? cfg.css : []
       return rules.join('\n')
+    }
+
+    // 高亮标记：告诉用户"你刚选的是哪一个"。用独立样式表，和用户可编辑的隐藏规则分开。
+    const MARKER_CSS = [
+      '@keyframes uit-target-pulse{0%,100%{outline-color:var(--dsw-alias-brand-primary,#2563eb)}50%{outline-color:transparent}}',
+      '.' + TARGET_CLASS + '{outline:2px solid var(--dsw-alias-brand-primary,#2563eb)!important;outline-offset:2px;border-radius:6px;animation:uit-target-pulse 1s ease-in-out 3}',
+    ].join('\n')
+
+    function writeMarker() {
+      let el = document.querySelector('style[data-dsh-ui-tweaks-marker]')
+      if (!el) {
+        el = document.createElement('style')
+        el.setAttribute('data-dsh-ui-tweaks-marker', '')
+        document.head.appendChild(el)
+      }
+      el.textContent = MARKER_CSS
     }
 
     function writeStyle(css) {
@@ -85,11 +104,11 @@ window.__ModuleLoader__.load({
 
     // ---- 放出 / 收起 ----
     let releasedEl = null
-    let guard = null
+    let releaseTimer = null
 
-    /** 纯函数：只给"页面上确实存在"的控件出行。 */
+    /** 纯函数：只给"页面上确实存在"的控件出行（末尾附一行收起）。 */
     function widgetRows(has) {
-      return WIDGETS.filter(function (w) {
+      const rows = WIDGETS.filter(function (w) {
         try {
           return has(w.selector) === true
         } catch (e) {
@@ -99,43 +118,49 @@ window.__ModuleLoader__.load({
         // name 与 label 必须一致，否则菜单会把 name 当尾缀别名显示出来。
         return { name: w.label, label: w.label, description: w.description }
       })
+      if (rows.length > 0) {
+        rows.push({ name: HIDE_ROW, label: HIDE_ROW, description: '恢复隐藏，界面回到干净状态' })
+      }
+      return rows
     }
 
-    function insidePopover(target) {
-      if (!target || typeof target.closest !== 'function') return false
-      return target.closest('[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"]') !== null
+    function markTarget(el) {
+      if (releasedEl !== null && releasedEl.classList) releasedEl.classList.remove(TARGET_CLASS)
+      releasedEl = el
+      if (el !== null && el.classList) el.classList.add(TARGET_CLASS)
     }
 
     function collapse() {
       const root = document.documentElement
       if (root.hasAttribute(REVEAL_ATTR)) root.removeAttribute(REVEAL_ATTR)
+      if (releasedEl !== null && releasedEl.classList) releasedEl.classList.remove(TARGET_CLASS)
       releasedEl = null
-      if (guard !== null) {
-        document.removeEventListener('pointerdown', guard, true)
-        guard = null
+      if (releaseTimer !== null) {
+        clearTimeout(releaseTimer)
+        releaseTimer = null
       }
     }
 
     /**
-     * 临时放出某个控件（不替用户点它）。点它自己或它弹出的浮层不收起；
-     * 点别处、或 20 秒后自动收起。
+     * 放出全部被隐藏的控件，并把用户选中的那个高亮 + 自动点一次。
+     * 不监听外部点击：误点一下不会让全部消失。只有显式收起或超时才收。
      */
-    function releaseWidget(selector) {
+    function releaseWidget(selector, doClick) {
       const el = document.querySelector(selector)
       if (el === null || el === undefined) return false
-      releasedEl = el
       document.documentElement.setAttribute(REVEAL_ATTR, '')
-      if (guard !== null) document.removeEventListener('pointerdown', guard, true)
-      guard = function (ev) {
-        const t = ev && ev.target
-        if (t && (t === releasedEl || (releasedEl && releasedEl.contains(t)))) return
-        if (insidePopover(t)) return
-        collapse()
+      markTarget(el)
+      if (doClick === true) {
+        try {
+          el.click()
+        } catch (e) {
+          /* 对方按钮不可点时忽略 */
+        }
       }
-      document.addEventListener('pointerdown', guard, true)
-      setTimeout(function () {
-        if (releasedEl === el) collapse()
-      }, 20000)
+      if (releaseTimer !== null) clearTimeout(releaseTimer)
+      releaseTimer = setTimeout(function () {
+        collapse()
+      }, RELEASE_MS)
       return true
     }
 
@@ -284,10 +309,15 @@ window.__ModuleLoader__.load({
             }))
           },
           onPick: function (pick) {
+            const name = String(pick.candidate.name)
+            if (name === HIDE_ROW) {
+              collapse()
+              return 'handled'
+            }
             const w = WIDGETS.find(function (x) {
-              return x.label === String(pick.candidate.name)
+              return x.label === name
             })
-            if (w !== undefined) releaseWidget(w.selector)
+            if (w !== undefined) releaseWidget(w.selector, true)
             return 'handled'
           },
         })
@@ -299,11 +329,14 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const install = function () {
           writeStyle(cssOf(state))
+          writeMarker()
           void loadConfig()
           return function () {
             collapse()
             const el = document.querySelector('style[data-dsh-ui-tweaks]')
             if (el) el.remove()
+            const marker = document.querySelector('style[data-dsh-ui-tweaks-marker]')
+            if (marker) marker.remove()
           }
         }
         if (typeof ctx.effect === 'function') {
