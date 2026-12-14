@@ -18,33 +18,62 @@ window.__ModuleLoader__.load({
     const HIDE_ROW = '收起这些控件'
     const RELEASE_MS = 60000
 
-    const zh = (typeof document !== 'undefined' && (document.documentElement?.lang || '').indexOf('zh') === 0)
-    const T = {
-      title: zh ? '界面微调' : 'UI tweaks',
-      intro: zh
-        ? '把第三方插件挤在输入框周围的常驻 UI 藏起来。需要时在输入框打 @，从清单里放出，用完收起。'
-        : 'Hide the persistent widgets third-party plugins put around the composer. Release them from the @ menu when you need them, then collapse.',
-      master: zh ? '总开关' : 'Master switch',
-      on: zh ? '已启用（点此停用）' : 'Enabled (click to disable)',
-      off: zh ? '已停用（点此启用）' : 'Disabled (click to enable)',
-      hidden: zh ? '隐藏的控件' : 'Hidden widgets',
-      empty: zh ? '还没有隐藏项。点下面的「点选添加」，然后点页面上想藏起来的东西。' : 'Nothing hidden yet. Click “Pick on page”, then click the thing you want hidden.',
-      pick: zh ? '点选添加' : 'Pick on page',
-      pickHint: zh ? '进入点选模式：鼠标移到目标上会高亮，点一下就加进来。Esc 取消。' : 'Pick mode: hover highlights the target, click to add it. Esc cancels.',
-      manual: zh ? '手动添加' : 'Add manually',
-      remove: zh ? '删除' : 'Remove',
-      label: zh ? '名称' : 'Label',
-      selector: zh ? '选择器' : 'Selector',
-      save: zh ? '保存' : 'Save',
-      saved: zh ? '已保存' : 'Saved',
-      enabled: zh ? '启用' : 'Enabled',
-      advanced: zh ? '高级：附加原始 CSS（一行一条）' : 'Advanced: extra raw CSS (one rule per line)',
-      advancedHint: zh
-        ? '正常使用不需要这里。藏着的东西和 @ 清单都由上面的「隐藏项」生成。'
-        : 'Not needed for normal use. Both the stylesheet and the @ list come from the widget list above.',
-      noHost: zh ? '未连上宿主配置接口：当前显示的是默认值，改动无法保存。' : 'Host config API unreachable: showing defaults, changes cannot be saved.',
-      badSel: zh ? '选择器没有匹配到元素' : 'Selector matches nothing',
+    // 语言：优先读宿主 locale（html[lang] 在这个应用里经常是空的），读不到再退回 html lang。
+    const STRINGS = {
+      zh: {
+        title: '界面微调',
+        intro: '把第三方插件挤在输入框周围的常驻 UI 藏起来。需要时在输入框打 @，从清单里放出，用完收起。',
+        master: '总开关',
+        on: '已启用（点此停用）',
+        off: '已停用（点此启用）',
+        hidden: '隐藏的控件',
+        empty: '还没有隐藏项。点下面的「点选添加」，然后点页面上想藏起来的东西。',
+        pick: '点选添加',
+        pickHint: '进入点选模式：鼠标移到目标上会高亮，点一下就加进来。Esc 取消。',
+        manual: '手动添加',
+        remove: '删除',
+        label: '名称',
+        save: '保存',
+        saved: '已保存',
+        enabled: '启用',
+        advanced: '高级：附加原始 CSS（一行一条）',
+        advancedHint: '正常使用不需要这里。藏着的东西和 @ 清单都由上面的「隐藏项」生成。',
+        noHost: '未连上宿主配置接口：当前显示的是默认值，改动无法保存。',
+        restore: '恢复隐藏，界面回到干净状态',
+      },
+      en: {
+        title: 'UI tweaks',
+        intro: 'Hide the persistent widgets third-party plugins put around the composer. Release them from the @ menu when you need them, then collapse.',
+        master: 'Master switch',
+        on: 'Enabled (click to disable)',
+        off: 'Disabled (click to enable)',
+        hidden: 'Hidden widgets',
+        empty: 'Nothing hidden yet. Click “Pick on page”, then click the thing you want hidden.',
+        pick: 'Pick on page',
+        pickHint: 'Pick mode: hover highlights the target, click to add it. Esc cancels.',
+        manual: 'Add manually',
+        remove: 'Remove',
+        label: 'Label',
+        save: 'Save',
+        saved: 'Saved',
+        enabled: 'Enabled',
+        advanced: 'Advanced: extra raw CSS (one rule per line)',
+        advancedHint: 'Not needed for normal use. Both the stylesheet and the @ list come from the widget list above.',
+        noHost: 'Host config API unreachable: showing defaults, changes cannot be saved.',
+        restore: 'Restore hiding',
+      },
     }
+
+    function detectLang() {
+      try {
+        const lang = String((document.documentElement && document.documentElement.lang) || '').toLowerCase()
+        return lang.indexOf('zh') === 0 ? 'zh' : 'en'
+      } catch (e) {
+        return 'en'
+      }
+    }
+
+    let T = STRINGS[detectLang()]
 
     const state = { enabled: true, entries: [], extraCss: [] }
 
@@ -194,7 +223,7 @@ window.__ModuleLoader__.load({
         const name = n === 1 ? base : base + ' (' + n + ')'
         rows.push({ name, label: name, description: sel })
       }
-      if (rows.length > 0) rows.push({ name: HIDE_ROW, label: HIDE_ROW, description: zh ? '恢复隐藏，界面回到干净状态' : 'Restore hiding' })
+      if (rows.length > 0) rows.push({ name: HIDE_ROW, label: HIDE_ROW, description: T.restore })
       return rows
     }
 
@@ -529,6 +558,15 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply(ctx) {
+        // 宿主 locale 才是权威：这个应用的 html[lang] 经常是空的，只靠它会把中文界面判成英文。
+        try {
+          const locale = typeof ctx.get === 'function' ? ctx.get('locale') : undefined
+          const active = String((locale && typeof locale.getLocale === 'function' ? locale.getLocale().active : '') || '').toLowerCase()
+          if (active.indexOf('zh') === 0) T = STRINGS.zh
+          else if (active.indexOf('en') === 0) T = STRINGS.en
+        } catch (e) {
+          /* 保持探测结果 */
+        }
         const install = function () {
           writeStyle(cssOf(state))
           writeMarker()
