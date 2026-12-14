@@ -129,11 +129,11 @@ window.__ModuleLoader__.load({
     // 想更细/更淡就改这两个数值：1.5px 和 .8 / .35 的 alpha。
     const MARKER_CSS = [
       '@keyframes uit-target-pulse{' +
-        '0%,100%{outline-color:rgba(77,107,254,.8)}' +
-        '50%{outline-color:rgba(77,107,254,.35)}' +
+        '0%,100%{outline-color:rgba(77,107,254,.5)}' +
+        '50%{outline-color:rgba(77,107,254,.2)}' +
       '}',
       '.' + TARGET_CLASS + '{' +
-        'outline:1.5px solid rgba(77,107,254,.8)!important;' +
+        'outline:3px solid rgba(77,107,254,.5)!important;' +
         'outline-offset:1px;border-radius:6px;' +
         'animation:uit-target-pulse 1s ease-in-out 2' +
       '}',
