@@ -1,6 +1,6 @@
 {
   "name": "dsh-quiet-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DSH plugin: hide noisy third-party widgets around the composer, and release, auto-click and outline them from the native @ menu.",
   "keywords": [
     "dsh",
