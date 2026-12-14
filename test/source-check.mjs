@@ -68,7 +68,7 @@ const session = { sessionId: 's1' };
 const req = (query) => ({ query, position: 'inline', drilled: false });
 
 // 1) 注册形状
-const a = boot(['.dsh-ig-pill-root']);
+const a = boot(['.dsh-ig-pill-root button']);
 ok('factory 返回 apply/inject', a.mod && typeof a.mod.apply === 'function');
 ok('只申请了 inputTriggers', a.deps.length === 1 && a.deps[0] === 'inputTriggers');
 ok('只注册一个 @ 源', a.registered.length === 1);
@@ -92,7 +92,7 @@ ok('选中的控件被加了高亮类', a.target.classList.contains('uit-target'
 ok('选中后自动点了一次', a.target.clicks === 1);
 
 // 4) 再选另一个控件：不重复叠加，只是换目标
-const b = boot(['.dsh-ig-pill-root', '.dsh-image-quick-button']);
+const b = boot(['.dsh-ig-pill-root button', '.dsh-image-quick-button']);
 const srcB = b.registered[0];
 const rowsB = await srcB.candidates(session, req(''));
 ok('两个控件存在时给出 3 行', rowsB.length === 3);
