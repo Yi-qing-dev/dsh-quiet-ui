@@ -1,17 +1,24 @@
 /**
  * Host half of dsh-quiet-ui.
  *
- * Owns the plugin's configuration and the route its settings page writes through:
+ * Owns the configuration and the route the settings page writes through:
  *   GET  /quiet-ui/config   -> { ok, config, defaults }
  *   POST /quiet-ui/config   -> validated merge, persisted to <home>/.dsh/ui-tweaks.json
  *
- * Configuration lives in a user file rather than the profile's Config field: a `link:`
- * plugin cannot resolve the profile's node_modules, so `@deepseek-ai/schemastery` (the
- * usual Config route) is unavailable, and a user file also survives reinstalls.
+ * Schema (v2):
+ *   {
+ *     "enabled": true,
+ *     "entries": [{ "id": "e_xxx", "label": "Skill button", "selector": "button[aria-label=\"技能\"]", "enabled": true }],
+ *     "extraCss": [".foo{display:none!important}"]
+ *   }
  *
- * The package ships NO default rules on purpose: which widgets to hide depends on which
- * plugins the user actually installed, so a baked-in default would be noise for everyone
- * else. The settings page is where a user adds their own.
+ * `entries` is the single source of truth: the stylesheet and the `@` release list are both
+ * derived from it on the client. `extraCss` is the escape hatch for power users.
+ * A legacy `css` array is migrated into `extraCss`.
+ *
+ * Configuration lives in a user file rather than the profile's Config field: a `link:` plugin
+ * cannot resolve the profile's node_modules, so `@deepseek-ai/schemastery` is unavailable, and a
+ * user file also survives reinstalls.
  */
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -22,32 +29,74 @@ export const inject = ['webServer']
 
 const ROUTE_PREFIX = '/quiet-ui'
 const MAX_BODY_BYTES = 65536
+const MAX_ENTRIES = 200
+const MAX_LABEL = 80
+const MAX_SELECTOR = 500
 
 /** Where the user's tweaks live; outside the package so reinstalls cannot wipe it. */
 export function configPath() {
   return join(homedir(), '.dsh', 'ui-tweaks.json')
 }
 
-/** Defaults as a plain object. Empty rules: hide nothing until the user says what to hide. */
+/** Defaults. Empty on purpose: which widgets to hide depends on what the user installed. */
 export const DEFAULTS = {
   enabled: true,
-  css: [],
+  entries: [],
+  extraCss: [],
+}
+
+let idSeed = 0
+
+/** Generate a stable-enough entry id. Exported for tests. */
+export function newId() {
+  idSeed += 1
+  return 'e_' + Date.now().toString(36) + '_' + idSeed.toString(36)
+}
+
+function cleanText(value, max) {
+  if (typeof value !== 'string') return ''
+  return value.replace(/\s+/g, ' ').trim().slice(0, max)
+}
+
+/** Validate one entry; null when it cannot be used. Exported for tests. */
+export function normalizeEntry(raw) {
+  if (raw === null || typeof raw !== 'object') return null
+  const selector = cleanText(raw.selector, MAX_SELECTOR)
+  if (selector === '') return null
+  const label = cleanText(raw.label, MAX_LABEL) || selector
+  const id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) ? raw.id : newId()
+  return { id, label, selector, enabled: raw.enabled !== false }
 }
 
 /**
  * Validate a candidate patch and merge it over `base`. Exported for tests.
- * Unknown keys are dropped; a bad value keeps the base value instead of throwing, so a
+ * Unknown keys are dropped; bad values keep the base value instead of throwing, so a
  * half-written settings form can never make the plugin unusable.
  */
 export function normalizeConfig(patch, base = DEFAULTS) {
+  const baseEntries = Array.isArray(base?.entries) ? base.entries : []
+  const baseExtra = Array.isArray(base?.extraCss) ? base.extraCss : []
   const next = {
     enabled: typeof base?.enabled === 'boolean' ? base.enabled : DEFAULTS.enabled,
-    css: Array.isArray(base?.css) ? base.css.filter((x) => typeof x === 'string') : [],
+    entries: baseEntries.map((e) => normalizeEntry(e)).filter((e) => e !== null),
+    extraCss: baseExtra.filter((x) => typeof x === 'string'),
   }
   if (patch === null || typeof patch !== 'object') return next
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled
-  if (Array.isArray(patch.css)) {
-    next.css = patch.css
+  if (Array.isArray(patch.entries)) {
+    next.entries = patch.entries
+      .slice(0, MAX_ENTRIES)
+      .map((e) => normalizeEntry(e))
+      .filter((e) => e !== null)
+  }
+  if (Array.isArray(patch.extraCss)) {
+    next.extraCss = patch.extraCss
+      .filter((x) => typeof x === 'string')
+      .map((x) => x.trim())
+      .filter((x) => x !== '')
+  } else if (Array.isArray(patch.css)) {
+    // legacy v1: a bare array of CSS rules
+    next.extraCss = patch.css
       .filter((x) => typeof x === 'string')
       .map((x) => x.trim())
       .filter((x) => x !== '')

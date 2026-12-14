@@ -3,24 +3,24 @@
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that hides noisy
 third-party widgets around the composer, and puts them back on demand from the native `@` menu.
 
-Pick a hidden widget once and it is released, clicked for you, and outlined — so you always know
-which one you asked for. Click **收起这些控件** (or wait 60 s) and the UI is clean again.
+Add widgets by **clicking them on the page** — no code, no selector writing. Each hidden widget is
+then one row in the `@` menu: pick it and every hidden widget appears, the picked one is clicked for
+you and outlined, and the UI collapses again on demand or after 60 seconds.
 
 ```
-@  →  隐藏的控件  →  技能按钮 / MCP 按钮 / 图像模型胶囊 / 图像工作台
-                        ↓ pick one
-   every hidden widget appears  +  the picked one is clicked automatically  +  outlined
+Settings → UI tweaks → "Pick on page" → click the thing you want gone
+@ → 「隐藏的控件」 → pick one → released + clicked + outlined → 「收起这些控件」
 ```
 
 ## Why CSS instead of patching plugins
 
 The widgets this plugin hides belong to other packages that expose no toggle. Editing their
-JavaScript is undone on every upgrade. This plugin owns a stylesheet instead: rules are injected
-into the page and match the target by DOM features (`class`, `aria-label`), so the packages being
+JavaScript is undone on every upgrade. This plugin owns a stylesheet instead: the rules are
+generated from your widget list and match each target by a recorded selector, so the packages being
 hidden can upgrade freely.
 
-The trade-off is honest: if such a package renames its markup, the rule stops matching and the
-widget reappears — silently, with no error. Adjust the rule in Settings when that happens.
+The trade-off is honest: if a package renames its markup, its rule stops matching and the widget
+reappears — silently, with no error. Re-record it with "Pick on page".
 
 ## Install
 
@@ -35,20 +35,21 @@ dsh plugin --profile <profile> add github:Yi-qing-dev/dsh-quiet-ui
 dsh plugin --profile <profile> add link:/path/to/dsh-quiet-ui
 ```
 
-No default rules ship with the package: what to hide depends on which plugins you installed, and a
-built-in default would be noise for everyone else. Add your rules in Settings.
+No rules ship with the package: what to hide depends on which plugins you installed.
 
 ## Usage
 
-1. **Settings → 界面微调** — write one CSS rule per line, then **保存**. The page applies
-   immediately; no restart.
-2. In the composer, type `@` and choose an entry under **隐藏的控件**.
-3. Every hidden widget appears, the one you picked is clicked for you, and it is outlined for a
-   moment. Use it as you normally would.
+1. **Settings → 界面微调 / UI tweaks**
+   - **Pick on page**: the cursor turns into a picker; hovering outlines the element under the
+     pointer with its generated selector; click to add it. `Esc` cancels.
+   - Each row has an inline **label** (what the `@` menu shows), a **toggle**, and **Remove**.
+   - **Advanced → extra raw CSS** is an escape hatch; normal use never needs it.
+2. In the composer type `@` and choose an entry under **隐藏的控件**.
+3. Every hidden widget appears; the one you picked is clicked for you and outlined for a moment.
 4. Click **收起这些控件** in the same `@` group, or wait 60 seconds.
 
-The `@` group only lists widgets whose element is currently present, so entries for plugins you do
-not have never appear.
+Entries whose element is missing from the page are skipped, so a list copied between machines does
+not produce broken rows.
 
 ## Configuration
 
@@ -57,57 +58,71 @@ Stored at `~/.dsh/ui-tweaks.json`, outside the package, so reinstalling or upgra
 ```json
 {
   "enabled": true,
-  "css": [
-    ".st-strip{display:none!important}",
-    ":root:not([data-uit-reveal]) .my-widget{display:none!important}"
-  ]
+  "entries": [
+    {
+      "id": "e_skill_btn",
+      "label": "技能按钮",
+      "selector": "button[aria-label=\"技能\"]",
+      "enabled": true
+    }
+  ],
+  "extraCss": []
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `enabled` | boolean | Master switch. `false` injects nothing and collapses any released widget. |
-| `css` | string[] | Global CSS rules, one per entry. Empty means nothing is hidden. |
+| `entries[]` | object[] | The widget list. `label` is shown in the `@` menu; `selector` is what gets hidden and released; `enabled: false` keeps an entry but stops hiding it. |
+| `extraCss[]` | string[] | Raw CSS appended after the generated rules. |
 
-Rules that should be temporarily lifted when a widget is released must be gated on the
-`:root:not([data-uit-reveal])` prefix — that attribute is set while released widgets are visible.
+The stylesheet is generated from `entries` as
+`:root:not([data-uit-reveal]) <selector>{display:none!important}` — that attribute is set while
+released widgets are visible, which is how the release works. Keep it in mind when writing
+`extraCss`.
 
-The settings page writes through a small host route:
+Settings writes through a small host route:
 
 ```
 GET  /quiet-ui/config   → { ok, config, defaults }
 POST /quiet-ui/config   → validated merge, persisted
 ```
 
+## How a selector is chosen
+
+`aria-label` → `id` → `data-testid`/`role`/`title` → a unique class → a `body > tag:nth-child(n)`
+path. The first candidate that matches exactly one element wins, so recording the same widget twice
+yields the same selector.
+
 ## Known limitations
 
-- The `@` group knows **four** widgets (skill button, MCP button, image model pill, image studio
-  button). Hiding other widgets with CSS works, but they will not appear in the release list; a
-  settings-page picker is not implemented yet.
-- Automatic click depends on the target's current `onClick`. If a plugin changes what clicking does,
-  releasing still works but the automatic click may do nothing.
-- Releasing is visual only: the widgets stay in the DOM (`display: none` → visible), so state is
-  preserved. Rules are `!important` and can be overridden by a higher-specificity `!important` rule.
-- Settings page copy is Chinese only. The plugin has been tested on DSH `0.2.2-rc.3` on Windows.
+- Automatic click prefers a `button`/`[role="button"]`/`a` inside the recorded element, because what
+  you hide is often a wrapper. If a plugin's click target is something else, releasing still shows
+  the widget but the automatic click may do nothing.
+- Releasing is visual only: widgets stay in the DOM (`display: none` → visible), so state is
+  preserved. Generated rules use `!important` and can be overridden by a higher-specificity
+  `!important` rule.
+- The picker mounts a full-screen overlay and intercepts clicks while active. It is removed as soon
+  as picking stops (or on `Esc`).
+- Tested on DSH `0.2.2-rc.3` on Windows. Settings copy is Chinese or English depending on the UI
+  language.
 
 ## Development
 
 ```bash
-node test/check.mjs        # config validation/persistence, CSS assembly, widget row filtering
-node test/source-check.mjs # @ source registration, release / auto-click / highlight / collapse
-npm pack --dry-run         # verify the published file list (8 files)
+node test/check.mjs        # host config v2, stylesheet generation, rows, selector building
+node test/source-check.mjs # @ source: rows from config, release / click / highlight / collapse
+npm pack --dry-run         # published file list
 ```
-
-Layout:
 
 | File | Role |
 |---|---|
-| `index.js` | Host half: the `/quiet-ui/config` route, config validation and persistence. |
-| `client.js` | Client half: stylesheet injection, the `@` source, the settings page. |
+| `index.js` | Host half: `/quiet-ui/config`, validation, persistence. |
+| `client.js` | Client half: stylesheet, picker, `@` source, settings page. |
 | `cordis.patch.yml` | Bundle row that mounts the plugin. |
-| `locale/*.json` | Plugin manager metadata (`meta.title`, `meta.description`). |
+| `locale/*.json` | Plugin manager metadata. |
 
-The client half needs a full DSH restart to load a changed bundle; refreshing the page is not enough.
+A changed client bundle needs a full DSH restart; refreshing the page is not enough.
 
 ## License
 
@@ -117,19 +132,13 @@ MIT — see [LICENSE](LICENSE).
 
 # 中文说明
 
-DSH 插件：把输入框上下那些第三方插件的常驻 UI 藏起来，需要时说一声把它们放出来。
+DSH 插件：把输入框周围那些第三方插件的常驻 UI 藏起来，需要时从原生 `@` 菜单放出。
 
-打 `@` →「隐藏的控件」→ 选一项：全部被藏的控件一起出现，**你选的那个会自动被点一次并描一圈高亮**，
-用完点「收起这些控件」或等 60 秒。
+**添加方式不用写代码**：设置 →「界面微调」→「点选添加」→ 鼠标移到目标上（会高亮并显示生成的选择器）→ 点一下即加入。
+每一行可以改显示名称、单独开关、删除；高级用法里还能贴原始 CSS。
 
-**为什么用 CSS**：那些插件没有开关，改它们的 JS 会在升级时被覆盖。本插件只注入自己的一张样式表，
-按 DOM 特征（`class` / `aria-label`）选中目标，所以被藏的插件怎么升级都不受影响。代价是对方改标记后
-规则会静默失效（东西又冒出来），改规则即可。
+**使用时**：输入框打 `@` →「隐藏的控件」→ 选一项 → 所有被藏的控件一起出现、你选的那个自动点一次并描高亮 → 点「收起这些控件」或 60 秒后自动收。
 
-**安装**：`dsh plugin --profile <profile> add dsh-quiet-ui`（或 `github:Yi-qing-dev/dsh-quiet-ui`）。
+**为什么用 CSS**：那些插件没有开关，改它们的 JS 会在升级时被覆盖。本插件只注入自己生成的样式表，规则由你的隐藏列表生成，所以被藏的插件怎么升级都不受影响。代价是对方改标记后规则会静默失效（东西又冒出来），重新点选一次即可。
 
-**配置**：`~/.dsh/ui-tweaks.json`，字段 `enabled` 与 `css`（一行一条规则）。包内不预置任何规则，
-因为该藏什么取决于你装了哪些插件。设置页：设置 →「界面微调」。
-
-**已知限制**：`@` 清单只认 4 个控件（技能按钮 / MCP 按钮 / 图像模型胶囊 / 图像工作台），藏别的东西只能
-自己写 CSS，暂不支持在设置页点选；自动点击依赖对方按钮当前的 `onClick`；设置页文案目前只有中文。
+**配置**：`~/.dsh/ui-tweaks.json`，字段 `enabled` / `entries[]` / `extraCss[]`；包内不预置任何规则。
