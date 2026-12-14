@@ -18,7 +18,8 @@ window.__ModuleLoader__.load({
     const WIDGETS = [
       { label: '技能按钮', description: 'dsh-skill-mcp-market 的 ⚡技能', selector: 'button[aria-label="技能"]' },
       { label: 'MCP 按钮', description: 'dsh-skill-mcp-market 的 ⇄MCP', selector: 'button[aria-label="MCP"]' },
-      { label: '图像模型胶囊', description: 'dsh-image-gen 的模型/供应商选择', selector: '.dsh-ig-pill-root' },
+      // 必须指到真正带 onClick 的那个元素：胶囊外层是 div，点它没用。
+      { label: '图像模型胶囊', description: 'dsh-image-gen 的模型/供应商选择', selector: '.dsh-ig-pill-root button' },
       { label: '图像工作台', description: 'dsh-image-gen 的侧边栏入口', selector: '.dsh-image-quick-button' },
     ]
 
