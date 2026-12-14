@@ -124,18 +124,18 @@ window.__ModuleLoader__.load({
       el.textContent = css
     }
 
-    // 高亮标记样式（独立表，不混进用户的规则）。颜色跟 DSH 主题走，半透明 + 柔和外圈。
-    const BRAND = 'var(--dsw-alias-brand-primary,#4D6BFE)'
+    // 高亮标记样式（独立表，不混进用户的规则）。
+    // 只画一条细线：DeepSeek 品牌蓝 #4D6BFE，半透明；不加外圈光晕（两层线看起来割裂）。
+    // 想更细/更淡就改这两个数值：1.5px 和 .8 / .35 的 alpha。
     const MARKER_CSS = [
       '@keyframes uit-target-pulse{' +
-        '0%,100%{outline-color:color-mix(in srgb,' + BRAND + ' 62%, transparent);box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 14%, transparent)}' +
-        '50%{outline-color:color-mix(in srgb,' + BRAND + ' 26%, transparent);box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 5%, transparent)}' +
+        '0%,100%{outline-color:rgba(77,107,254,.8)}' +
+        '50%{outline-color:rgba(77,107,254,.35)}' +
       '}',
       '.' + TARGET_CLASS + '{' +
-        'outline:2px solid color-mix(in srgb,' + BRAND + ' 62%, transparent)!important;' +
-        'outline-offset:2px;border-radius:8px;' +
-        'box-shadow:0 0 0 6px color-mix(in srgb,' + BRAND + ' 14%, transparent)!important;' +
-        'animation:uit-target-pulse 1.15s ease-in-out 3' +
+        'outline:1.5px solid rgba(77,107,254,.8)!important;' +
+        'outline-offset:1px;border-radius:6px;' +
+        'animation:uit-target-pulse 1s ease-in-out 2' +
       '}',
     ].join('\n')
 
