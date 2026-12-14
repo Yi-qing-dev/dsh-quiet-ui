@@ -1,66 +1,53 @@
-# 界面微调 / UI tweaks
+# 界面微调 / dsh-quiet-ui
 
-给 DSH 网页界面做两件事，都不改别的插件的文件：
+把第三方插件常驻在输入框上下的噪音 UI 藏起来；想用时打 `@`，从「隐藏的控件」里挑一项，它临时出现，你点完、点到别处就自动收。
 
-1. **收起噪音 UI**——用一份可编辑的全局 CSS，把第三方插件塞在输入框上下的常驻小组件隐藏掉（默认针对 token-saver 的摘要条和技能/MCP 两个按钮）。
-2. **原生 `@` 菜单里的「技能」分组**——打 `@` 只多一行「技能（N）」，点它或按 Tab 才展开全部技能；也可以直接 `@dsh` 搜索。选中后插入 `/技能名 `，和 DSH 自带的技能预览接得上。
+## 只有一套逻辑
+
+```
+平时：CSS 规则把目标藏起来（display:none）
+要用：输入框打 @ →「隐藏的控件」→ 挑一项 → 那个控件临时出现
+之后：你自己点它（换模型 / 开侧边栏 / 开技能面板）；点别处或 20 秒后自动收起
+```
+
+不做「唤出暗号」、不做「常驻开关」、不替用户点按钮——一个前缀、一种语义、一个动作。
 
 ## 为什么用 CSS 而不是改别人的代码
 
-那些插件没给开关，改它们的 JS 会在下次升级时被覆盖。CSS 规则按 DOM 特征（class / `aria-label`）选中目标，规则本身属于本插件，所以**被隐藏的插件怎么升级都不影响这里**。
+那些插件没给开关，改它们的 JS 会在下次升级时被覆盖。CSS 规则按 DOM 特征（class / `aria-label`）选中目标，规则属于本插件，所以**被隐藏的插件怎么升级都不影响这里**。
 
-代价是：对方哪天改了类名或 `aria-label`，规则会**静默失效**——表现是"东西又冒出来"或"唤不出来"，不会报错。到那时改选择器即可。
+代价：对方改了类名或 `aria-label`，规则会**静默失效**（东西又冒出来），不报错。
 
-## 安装
+## 安装与使用
 
 ```bash
 dsh plugin --profile <profile> add dsh-quiet-ui
+# 开发：dsh plugin --profile desktop add link:<本仓库路径>
 ```
 
-开发时可以用本地目录：
+设置 → **界面微调**：总开关、CSS 规则（一行一条）、保存 / 恢复默认。
 
-```bash
-dsh plugin --profile desktop add link:<本仓库路径>
-```
-
-## 使用
-
-- 设置 → **界面微调**：总开关、唤出字符、CSS 规则（一行一条）、保存 / 恢复默认。
-- 输入框里打唤出字符（默认 `#`，草稿以它开头）：被隐藏的按钮临时出现，删掉字符即收起。
-- 打 `@` → 顶部「技能（N）」一行 → 点它或按 Tab 展开。
-
-## 配置存放
-
-`<home>/.dsh/ui-tweaks.json`，不在包内，因此插件升级或重装都不会覆盖你的设置。接口是：
-
-```text
-GET  /quiet-ui/config   -> { ok, config, defaults }
-POST /quiet-ui/config   -> 校验后合并并落盘
-GET  /quiet-ui/skills   -> { ok, skills: [{ name, description }] }
-```
+包内**不预置任何规则**——该藏什么取决于你装了哪些插件，预置别人的规则对你是噪音。
 
 ## 已知边界
 
-- 只读本机全局技能目录 `<home>/.dsh/skills/<name>/SKILL.md`（v0.1 不含项目级技能）。
-- 技能目录为空或接口不可用时，「技能」分组自动消失，不影响其它分组和输入。
-- 本插件不写别人的 DOM，只注入 `<style>` 和维护自己的设置页；禁用插件即全部撤销。
+- 只抛出本插件登记的 4 个控件（技能按钮 / MCP 按钮 / 图像模型胶囊 / 图像工作台），且只列出页面上真实存在的。藏别的插件需要改 `client.js` 里的 `WIDGETS`（v0.2 计划做成设置页点选）。
+- 放出的控件如果打开了弹窗，点弹窗内部不会收起；点弹窗外部立即收起——极端情况下可能提前收起。
+- 本插件只注入 `<style>` 和维护自己的设置页；禁用插件即全部撤销。配置在 `<home>/.dsh/ui-tweaks.json`，重装不丢。
 
 ## 开发
 
 ```bash
-node test/check.mjs        # 客户端样式/唤出/@ 候选 + 宿主技能解析/配置读写
-node test/source-check.mjs # @ 源注册形状
+node test/check.mjs        # 配置校验/落盘 + 样式拼装 + 行过滤
+node test/source-check.mjs # @ 源注册 + 临时放出/自动收起
 ```
 
 ---
 
-# UI tweaks (English)
+# dsh-quiet-ui (English)
 
-Two things for the DSH web UI, without touching other plugins' files:
+Hides the noisy third-party widgets that sit around the composer. When you need one: type `@`, pick it under **隐藏的控件**, and it appears for as long as you need it — click it yourself, then clicking elsewhere collapses it again.
 
-1. **Quiet noisy widgets** with an editable global CSS sheet (by default: the token-saver strip and the two skill/MCP buttons above the composer).
-2. **A native `@` menu group for Agent Skills** — `@` grows a single collapsed row `技能 (N)`; click it or press Tab to browse all skills, or type `@dsh` to search. Picking one inserts `/skill-name `, which plugs into DSH's own skill preview.
+One prefix, one meaning, one action. No reveal key, no sticky toggle, and the plugin never clicks another plugin's button for you.
 
-Why CSS: those plugins ship no toggle, and editing their JS is undone on every upgrade. The rules live in this plugin, so the widgets they hide can upgrade freely. The trade-off is silent breakage if the other plugin renames its classes or `aria-label`s — the widget simply reappears.
-
-Configuration lives in `<home>/.dsh/ui-tweaks.json` (outside the package, so reinstalls keep it). Settings → **UI tweaks** edits it; changes apply immediately.
+Rules are CSS (matched by class / `aria-label`), so the plugins being hidden can upgrade freely. The trade-off is silent breakage if they rename their markup. Settings → **UI tweaks** edits the rules; the package ships **no default rules**, because what to hide depends on which plugins you installed.
